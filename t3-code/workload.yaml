@@ -17,6 +17,8 @@ metadata:
   name: t3-code
 spec:
   replicas: 1
+  # The first startup fetches the native T3 release into the persistent home.
+  progressDeadlineSeconds: 1200
   strategy:
     type: Recreate
   selector:
