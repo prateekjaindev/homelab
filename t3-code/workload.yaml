@@ -1,0 +1,120 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: t3-code-home
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOncePod]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: t3-code
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: t3-code }
+  template:
+    metadata:
+      labels: { app: t3-code }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: install-cli
+          image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+          command: [npm]
+          args: [install, --global, --prefix, /tools, --cache, /tmp/npm, --no-audit, --no-fund, 't3@0.1.15', '@openai/codex@0.175.0']
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { cpu: '1', memory: 768Mi }
+          volumeMounts:
+            - name: tools
+              mountPath: /tools
+      containers:
+        - name: t3-code
+          image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+          env:
+            - name: HOME
+              value: /home/node
+            - name: T3CODE_HOME
+              value: /home/node/.t3
+            - name: PATH
+              value: /tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          command: [sh, -ec]
+          args:
+            - |
+              umask 077
+              mkdir -p "$HOME/workspace" "$T3CODE_HOME"
+              exec t3 serve --host 0.0.0.0 --port 3773 "$HOME/workspace"
+          ports:
+            - name: http
+              containerPort: 3773
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: '2', memory: 2Gi }
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          volumeMounts:
+            - name: home
+              mountPath: /home/node
+            - name: tools
+              mountPath: /tools
+              readOnly: true
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: t3-code-home
+        - name: tools
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: t3-code
+spec:
+  selector: { app: t3-code }
+  ports:
+    - name: http
+      port: 3773
+      targetPort: http
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: t3-code
+spec:
+  parentRefs:
+    - name: internal
+      namespace: gateway
+      sectionName: https
+  hostnames: [t3.lab.prateek.cloud]
+  rules:
+    - backendRefs:
+        - name: t3-code
+          port: 3773
