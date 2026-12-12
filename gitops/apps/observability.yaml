@@ -21,7 +21,7 @@ spec:
       targetRevision: main
       path: observability
       directory:
-        include: "{namespace.yaml,storageclass.yaml,longhorn-scrape.yaml}"
+        include: "{namespace.yaml,storageclass.yaml,longhorn-scrape.yaml,tempo.yaml}"
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
