@@ -1,0 +1,30 @@
+# eks-shop dev environment. The app repo owns *what* runs
+# (deploy/overlays/dev on main, image tags bumped by its CI); this repo owns
+# *that* it runs here. Sync order inside the app comes from sync waves in the
+# manifests.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: eks-shop-dev
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/prateekjaindev/eks-shop.git
+    targetRevision: main
+    path: deploy/overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true # ExternalSecret/HTTPRoute CRDs
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
