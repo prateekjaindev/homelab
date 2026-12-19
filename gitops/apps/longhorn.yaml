@@ -8,7 +8,7 @@ spec:
   sources:
     - repoURL: https://charts.longhorn.io
       chart: longhorn
-      targetRevision: 1.13.0
+      targetRevision: 1.13.1
       helm:
         # Same name as the Helm release, so Argo CD adopts the running resources.
         releaseName: longhorn
